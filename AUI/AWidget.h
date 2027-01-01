@@ -56,10 +56,12 @@ namespace aui {
   void DrawRotatedRect(uint32_t* buffer, uint32_t stride, int32_t clipMinX, int32_t clipMinY, int32_t clipMaxX,
       int32_t clipMaxY, int32_t rectX, int32_t rectY, uint32_t rectW, uint32_t rectH, double angleDeg, int32_t parentX,
       int32_t parentY, uint32_t parentW, uint32_t parentH, double parentAngleDeg, uint32_t color);
-
   void BlitRotated(const uint32_t* src, uint32_t srcW, uint32_t srcH, uint32_t* dst, uint32_t dstW, uint32_t dstH,
       int32_t dstX, int32_t dstY, double angleDeg, int32_t clipL, int32_t clipT, int32_t clipR, int32_t clipB,
       bool skipZero);
+  uint32_t DarkenColor(uint32_t ci);
+  uint32_t DarkenColor(uint32_t ci, uint8_t amount);
+
 
   class AWidget {
       template<typename T> friend class AWidgetFactory;
@@ -114,6 +116,7 @@ namespace aui {
       virtual void OnMouseDownLeftInternal(int32_t localX, int32_t localY);
       virtual void OnMouseUpLeftInternal(int32_t localX, int32_t localY);
       bool mIsModal = false;
+      uint32_t mDispatchDepth = 0;
     protected:
       uint32_t mSizeX = 0;
       uint32_t mSizeY = 0;
@@ -130,6 +133,7 @@ namespace aui {
       uint32_t mTextColor = 0xFF000000;
       uint32_t mBorderColor = 0xFF000000;
       std::string mText = "";
+      std::string mTitle = "not set";
       AUIHAlign mHAlign = AUIHAlign::center;
       AUIVAlign mVAlign = AUIVAlign::center;
       uint32_t mFontSize = 14U;
@@ -272,17 +276,18 @@ namespace aui {
       }
       virtual void FontSize(uint32_t size);
       double Angle() const {
-        D4()
         return mAngle;
       }
-      ;
       double AngleAbs() const;
       void Angle(double an);
-      std::string Text() const {
-        D4()
+      virtual std::string Text() const {
         return mText;
       }
-      void Text(std::string tx);
+      virtual std::string Title() const {
+        return mTitle;
+      }
+      virtual void Text(std::string tx);
+      virtual void Title(std::string tx);
       AUIHAlign HAlign() const {
         return mHAlign;
       }
@@ -399,8 +404,8 @@ namespace aui {
       bool MousePressedLeft() {
         return mMousePressedLeft;
       }
-      void Show();
-      void Hide();
+      virtual void Show();
+      virtual void Hide();
       void Visible(bool v);
       AUI* EnginePtr();
       AWidget* Parent() const {
@@ -441,7 +446,7 @@ namespace aui {
       virtual void OnFocusLost() {
         D2("unimplemented void filler")
       }
-      void Init();
+      virtual void Init();
       void Init(bool v) {
         if(v) {
           mInitDone = true;
@@ -450,7 +455,6 @@ namespace aui {
           E("can't set init false")
         }
       }
-      ;
       bool InitDone() const {
         return mInitDone;
       }
@@ -483,6 +487,8 @@ namespace aui {
       AUIBorderStyle BorderStyle() const {
         return mBorderStyle;
       }
+      void CenterHOnParent();
+      void CenterOnParent();
   };
 
   template<typename Derived>
@@ -490,24 +496,21 @@ namespace aui {
     protected:
       AWidgetFactory() = default;
     public:
-// Disallow copy/move at the factory level to protect all derived widgets
-      AWidgetFactory(const AWidgetFactory&) = delete;
-      AWidgetFactory& operator=(const AWidgetFactory&) = delete;
-      AWidgetFactory(AWidgetFactory&&) = delete;
-      AWidgetFactory& operator=(AWidgetFactory&&) = delete;
       template<typename WindowType = AWindow, typename ... Args>
       static Derived* AttachTo(WindowType* parent, Args&& ... args) {
         if(!parent)
           return nullptr;
+// Uses friend access to invoke protected constructor of Derived
         std::unique_ptr < Derived > widget(new Derived(std::forward<Args>(args)...));
         Derived* rawPtr = widget.get();
-        if constexpr (std::is_same_v<WindowType, AWindow>) {
-          rawPtr->Wnd(parent);
+        if constexpr (std::is_base_of_v<AWidget, WindowType>) {
+          rawPtr->Wnd(parent->Wnd());
+          rawPtr->Parent(static_cast<AWidget*>(parent));
+          rawPtr->Angle(0);
         }
         else {
-          rawPtr->Wnd(parent->Wnd());
-          rawPtr->Parent(parent);
-          rawPtr->Angle(0);
+// Top-level AWindow context
+          rawPtr->Wnd(parent);
         }
         parent->AddWidget(std::move(widget));
         rawPtr->Init();

@@ -23,6 +23,7 @@ namespace aui {
     BGColor2(DarkenColor(BGColor()));
     MouseLeftReleaseRequired(true);
     ConsumeMouseEvents(true);
+    Title("some button");
     D2("bgcolor {:x} bgcolor2 {:x}", BGColor(), BGColor2())
   }
 

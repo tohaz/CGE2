@@ -29,6 +29,7 @@ namespace aui {
     LayoutDirty();
     ClipChildren(false);
     ClipChildrenHitbox(false);
+    Title("some combobox");
     D2("AComboBox constructed");
   }
 

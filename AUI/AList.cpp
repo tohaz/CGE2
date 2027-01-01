@@ -13,6 +13,7 @@ namespace aui {
     mHAlign = AUIHAlign::left;
     mVAlign = AUIVAlign::top;
     RecalcLineHeight();
+    Title("some list");
 // Scrollbars are created lazily in VScrollBar()/HScrollBar().
   }
 

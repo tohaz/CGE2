@@ -30,6 +30,7 @@ namespace aui {
   }
 
   void AWindow::PopModal() {
+    D("modal size {}", mModalStack.size())
     if(mModalStack.empty())
       return;
     AWidget* top = mModalStack.back();
@@ -257,119 +258,141 @@ namespace aui {
   }
 
   void AWindow::OnMousePressModal(UNUSED int32_t x, UNUSED int32_t y, UNUSED uint32_t button) {
-    AWidget* top = mModalStack.back();
-    if(top->Visible() && top->Enabled()) {
-// Convert to top‑modal local coords
-      auto [localX, localY] = top->ToLocalCoords(x, y);
-      AWidget* consumed = nullptr;
-      switch(button) {
-        case BTN_LEFT:
-          consumed = top->OnMouseDownLeft(localX, localY);
-          break;
-        case BTN_RIGHT:
-          consumed = top->OnMouseDownRight(localX, localY);
-          break;
-        case BTN_MIDDLE:
-          consumed = top->OnMouseDownMiddle(localX, localY);
-          break;
-        default:
-          consumed = top->OnMouseDownOther(localX, localY, button);
-          break;
+    if(mModalStack.empty()) // Guard against empty modal stack on re-open.
+      return;
+    AWidget* top = mModalStack.back(); // Route press to the active top modal.
+    if(!top || !top->Visible() || !top->Enabled()) // Skip inactive modal.
+      return;
+    ++mDispatchDepth; // Increment dispatch depth for modal press routing.
+    auto [localX, localY] = top->ToLocalCoords(x, y); // Convert window coords to modal space.
+    AWidget* consumed = nullptr;
+    switch(button) {
+      case BTN_LEFT:
+        consumed = top->OnMouseDownLeft(localX, localY); // Dispatch left press through modal subtree.
+        break;
+      case BTN_RIGHT:
+        consumed = top->OnMouseDownRight(localX, localY); // Dispatch right press through modal subtree.
+        break;
+      case BTN_MIDDLE:
+        consumed = top->OnMouseDownMiddle(localX, localY); // Dispatch middle press through modal subtree.
+        break;
+      default:
+        consumed = top->OnMouseDownOther(localX, localY, button); // Dispatch extra button press.
+        break;
+    }
+    if(consumed) {
+      if(consumed->Focusable()) // Focus interactive child if focusable.
+        FocusedWidget(consumed);
+      else if(top->Focusable()) // Fallback to modal focus.
+        FocusedWidget(top);
+      if(consumed->MouseLeftReleaseRequired() || consumed->IsPressedLeft()) // Capture for release/click.
+        mCapturedWidgetLeft = consumed;
+    }
+    --mDispatchDepth; // Decrement dispatch depth after modal press.
+    if(mDispatchDepth == 0) { // Flush deferred deletes only at outermost frame.
+      FlushDeferredDeletes();
+    }
+  }
+
+  void AWindow::OnMousePressDefault(int32_t x, int32_t y, UNUSED uint32_t button) {
+    if(mActiveDropDown && ProcessDropdown(x, y)) {
+      return;// event consumed by closing dropdown
+    }
+    if(!mModalStack.empty()) {
+      D2("taking modal path")
+      OnMousePressModal(x, y, button);
+      return;
+    }
+    switch(button) {
+      case BTN_LEFT: {
+        D2("========= BTN_LEFT press")
+// Clear stale capture before running hit tests
+        mCapturedWidgetLeft = nullptr;
+        for(auto it = mWidg.rbegin(); it != mWidg.rend(); ++it) {
+          AWidget* wid = it->get();
+          if(!wid->Visible() || !wid->Enabled())
+            continue;
+          D2("trying widget {}", wid->Text());
+          int32_t relX = x - wid->X();
+          int32_t relY = y - wid->Y();
+          auto [localX, localY] = CalculateCoordsRotatedFull(relX, relY, wid->SizeX(), wid->SizeY(), wid->Angle());
+          bool inBounds = (localX >= 0 && localX < SafeINT32(wid->SizeX()) && localY >= 0
+              && localY < SafeINT32(wid->SizeY()));
+          if(inBounds || !wid->ClipChildrenHitbox()) {
+            D2("trying widget {} handler", wid->Text());
+// Dispatch down tree
+            AWidget* cons = wid->OnMouseDownLeft(localX, localY);
+// 1. A child widget explicitly consumed the event
+            if(cons != nullptr) {
+              D2("widget consumed event: {}", cons->Text());
+              if(cons->Focusable()) {
+                FocusedWidget(cons);
+              }
+              else
+                if(wid->Focusable()) {
+                  FocusedWidget(wid);
+                }
+// Direct capture on consumption avoids state timing bugs
+              mCapturedWidgetLeft = cons;
+              break;// Stop Z-order iteration
+            }
+// 2. Top-level widget consumes mouse events over its bounds
+            if(inBounds && wid->ConsumesMouseEvents()) {
+              D2("widget consumes mouse events over its geometry, stop");
+              if(wid->Focusable()) {
+                FocusedWidget(wid);
+              }
+              mCapturedWidgetLeft = wid;
+              break;// Stop Z-order iteration
+            }
+          }
+          D2("widget did NOT consume event");
+        }
+        D2("xxxxxxx loop through widgets ends");
+        break;
       }
-      if(consumed) {
-        if(consumed->Focusable())
-          FocusedWidget(consumed);
-        else
-          if(top->Focusable())
-            FocusedWidget(top);
-        if(consumed->MouseLeftReleaseRequired() || consumed->IsPressedLeft())
-          mCapturedWidgetLeft = consumed;
-      }
+      default:
+        D("unhandled button press")
+        break;
     }
   }
 
   void AWindow::OnMousePress(int32_t x, int32_t y, UNUSED uint32_t button) {
-      D2("===incoming x {} y {} button {}", x, y, button);
-      if(mMousePressCallback) {
-        mMousePressCallback(this, mMousePressCallbackData, x, y, button);
-      }
-      if(mActiveDropDown && ProcessDropdown(x, y)) {
-        return; // event consumed by closing dropdown
-      }
-      if(!mModalStack.empty()) {
-        OnMousePressModal(x, y, button);
-        return;
-      }
-      switch(button) {
-        case BTN_LEFT: {
-          D2("========= BTN_LEFT press")
-          // Clear stale capture before running hit tests
-          mCapturedWidgetLeft = nullptr;
-          for(auto it = mWidg.rbegin(); it != mWidg.rend(); ++it) {
-            AWidget* wid = it->get();
-            if(!wid->Visible() || !wid->Enabled())
-              continue;
-            D2("trying widget {}", wid->Text());
-            int32_t relX = x - wid->X();
-            int32_t relY = y - wid->Y();
-            auto [localX, localY] = CalculateCoordsRotatedFull(relX, relY, wid->SizeX(), wid->SizeY(), wid->Angle());
-            bool inBounds = (localX >= 0 && localX < SafeINT32(wid->SizeX()) &&
-                             localY >= 0 && localY < SafeINT32(wid->SizeY()));
-            if(inBounds || !wid->ClipChildrenHitbox()) {
-              D2("trying widget {} handler", wid->Text());
-              // Dispatch down tree
-              AWidget* cons = wid->OnMouseDownLeft(localX, localY);
-              // 1. A child widget explicitly consumed the event
-              if(cons != nullptr) {
-                D2("widget consumed event: {}", cons->Text());
-                if(cons->Focusable()) {
-                  FocusedWidget(cons);
-                } else if(wid->Focusable()) {
-                  FocusedWidget(wid);
-                }
-                // Direct capture on consumption avoids state timing bugs
-                mCapturedWidgetLeft = cons;
-                break; // Stop Z-order iteration
-              }
-              // 2. Top-level widget consumes mouse events over its bounds
-              if(inBounds && wid->ConsumesMouseEvents()) {
-                D2("widget consumes mouse events over its geometry, stop");
-                if(wid->Focusable()) {
-                  FocusedWidget(wid);
-                }
-                mCapturedWidgetLeft = wid;
-                break; // Stop Z-order iteration
-              }
-            }
-            D2("widget did NOT consume event");
-          }
-          D2("xxxxxxx loop through widgets ends");
-          break;
-        }
-        default:
-          D("unhandled button press");
-          break;
-      }
+    D2("===incoming x {} y {} button {}", x, y, button);
+    ++mDispatchDepth; // Enter dispatch scope: defer widget destruction until unwind.
+    if(mMousePressCallback) {
+      mMousePressCallback(this, mMousePressCallbackData, x, y, button);
     }
+    else {
+      OnMousePressDefault(x, y, button);
+    }
+    --mDispatchDepth; // Leave dispatch scope before flushing deferred deletes.
+    if(mDispatchDepth == 0) { // Flush only at outermost dispatch frame.
+      FlushDeferredDeletes();
+    }
+  }
 
   void AWindow::OnMouseReleaseModal(UNUSED int32_t x, UNUSED int32_t y, UNUSED uint32_t button) {
+    if(mModalStack.empty()) // Guard against empty modal stack during release.
+      return;
+    ++mDispatchDepth; // Increment dispatch depth so callbacks can destroy modal safely.
     AWidget* target = nullptr;
+    AWidget* top = mModalStack.back();
     if(mCapturedWidgetLeft) {
-// Ensure the captured widget is still valid and part of the modal hierarchy
-      if(mCapturedWidgetLeft->IsDescendantOf(mModalStack.back())) {
+      if(top && mCapturedWidgetLeft->IsDescendantOf(top)) { // Keep capture if still in active modal.
         target = mCapturedWidgetLeft;
       }
-      mCapturedWidgetLeft->MarkDirty();
-      mCapturedWidgetLeft = nullptr;// clear capture before dispatch
+      mCapturedWidgetLeft->MarkDirty(); // Mark captured widget dirty before clearing capture.
+      mCapturedWidgetLeft = nullptr; // Clear capture before dispatching release.
     }
-    if(!target) {
-      target = mModalStack.back();
+    if(!target) { // Fallback to top modal when no valid child capture exists.
+      target = top;
     }
     if(target && target->Visible() && target->Enabled()) {
-      auto [localX, localY] = target->ToLocalCoords(x, y);
+      auto [localX, localY] = target->ToLocalCoords(x, y); // Convert window coords to target local space.
       switch(button) {
         case BTN_LEFT:
-          target->OnMouseUpLeft(localX, localY);
+          target->OnMouseUpLeft(localX, localY); // Fires release and click callbacks on buttons.
           break;
         case BTN_RIGHT:
           target->OnMouseUpRight(localX, localY);
@@ -382,93 +405,105 @@ namespace aui {
           break;
       }
     }
+    --mDispatchDepth; // Decrement dispatch depth after modal release.
+    if(mDispatchDepth == 0) { // Flush widgets removed inside click/close callbacks.
+      FlushDeferredDeletes();
+    }
+    RequestRedraw(); // Schedule repaint after release handling.
+  }
+
+  void AWindow::OnMouseReleaseDefault(UNUSED int32_t x, UNUSED int32_t y, UNUSED uint32_t button) {
+    if(!mModalStack.empty()) {
+      D1("modal {}", mModalStack.size())
+      OnMouseReleaseModal(x, y, button);
+      return;
+    }
+    AWidget* consumed = nullptr;
+    switch(button) {
+      case BTN_LEFT: {
+        D2("BTN_LEFT release");
+// 1. CAPTURED ROUTING
+        if(mCapturedWidgetLeft != nullptr) {
+          AWidget* target = mCapturedWidgetLeft;
+          mCapturedWidgetLeft = nullptr;// Clear capture early to prevent re-entrancy
+          target->MarkDirty();
+          target->Pressed(false);
+// Convert window coordinates directly to target's local coordinate space
+// handling parent hierarchies and rotation identical to OnMousePress
+          int32_t relX = x - target->X();
+          int32_t relY = y - target->Y();
+          if(target->Parent() != nullptr) {
+            auto [pX, pY] = target->Parent()->ToLocalCoords(x, y);
+            relX = pX - target->X();
+            relY = pY - target->Y();
+          }
+          auto [localX, localY] = CalculateCoordsRotatedFull(relX, relY, target->SizeX(), target->SizeY(),
+              target->Angle());
+          D2("Dispatching captured release to '[{}]' with local coords ({}, {})", target->Text(), localX, localY);
+          consumed = target->OnMouseUpLeft(localX, localY);
+          if(consumed != nullptr) {
+            D2("Release consumed by captured widget '[{}]'", consumed->Text());
+          }
+        }
+// 2. FALLBACK ROUTING (No Captured Widget)
+        else {
+          D2("widget was not captured")
+          for(auto it = mWidg.rbegin(); it != mWidg.rend(); ++it) {
+            AWidget* widget = it->get();
+            if(!widget->Visible() || !widget->Enabled())
+              continue;
+            int32_t relX = x - widget->X();
+            int32_t relY = y - widget->Y();
+            auto [localX, localY] = CalculateCoordsRotatedFull(relX, relY, widget->SizeX(), widget->SizeY(),
+                widget->Angle());
+// Check clipping on root container before recursing
+            if(widget->ClipChildren()) {
+              bool inBounds = (localX >= 0 && localX < SafeINT32(widget->SizeX()) && localY >= 0
+                  && localY < SafeINT32(widget->SizeY()));
+              if(!inBounds) {
+                continue;// Skip root widget if mouse release is outside clipped container
+              }
+            }
+            consumed = widget->OnMouseUpLeft(localX, localY);
+            if(consumed != nullptr) {
+              D2("Release consumed by '[{}]'", consumed->Text());
+              break;
+            }
+          }
+        }
+        if(consumed == nullptr) {
+          D2("Release not consumed");
+        }
+        break;
+      }
+      default:
+        D2("Unhandled button release")
+        break;
+    }
+    D2()
     RequestRedraw();
   }
 
   void AWindow::OnMouseRelease(UNUSED int32_t x, UNUSED int32_t y, UNUSED uint32_t button) {
-      D2("x {} y {} button {}", x, y, button);
-      if(mMouseReleaseCallback) {
-        mMouseReleaseCallback(this, mMouseReleaseCallbackData, x, y, button);
-      }
-      if(!mModalStack.empty()) {
-        OnMouseReleaseModal(x, y, button);
-        return;
-      }
-      AWidget* consumed = nullptr;
-      switch(button) {
-        case BTN_LEFT: {
-          D2("BTN_LEFT release");
-  // 1. CAPTURED ROUTING
-          if(mCapturedWidgetLeft != nullptr) {
-            AWidget* target = mCapturedWidgetLeft;
-            mCapturedWidgetLeft = nullptr; // Clear capture early to prevent re-entrancy
-            target->MarkDirty();
-            target->Pressed(false);
-            // Convert window coordinates directly to target's local coordinate space
-            // handling parent hierarchies and rotation identical to OnMousePress
-            int32_t relX = x - target->X();
-            int32_t relY = y - target->Y();
-            if(target->Parent() != nullptr) {
-              auto [pX, pY] = target->Parent()->ToLocalCoords(x, y);
-              relX = pX - target->X();
-              relY = pY - target->Y();
-            }
-            auto [localX, localY] = CalculateCoordsRotatedFull(
-                relX, relY, target->SizeX(), target->SizeY(), target->Angle()
-            );
-            D2("Dispatching captured release to '[{}]' with local coords ({}, {})", target->Text(), localX, localY);
-            consumed = target->OnMouseUpLeft(localX, localY);
-            if(consumed != nullptr) {
-              D2("Release consumed by captured widget '[{}]'", consumed->Text());
-            }
-          }
-  // 2. FALLBACK ROUTING (No Captured Widget)
-          else {
-            D1("widget was not captured")
-            for(auto it = mWidg.rbegin(); it != mWidg.rend(); ++it) {
-              AWidget* widget = it->get();
-              if(!widget->Visible() || !widget->Enabled())
-                continue;
-              int32_t relX = x - widget->X();
-              int32_t relY = y - widget->Y();
-              auto [localX, localY] = CalculateCoordsRotatedFull(
-                  relX, relY, widget->SizeX(), widget->SizeY(), widget->Angle()
-              );
-              // Check clipping on root container before recursing
-              if(widget->ClipChildren()) {
-                bool inBounds = (localX >= 0 && localX < SafeINT32(widget->SizeX()) &&
-                                 localY >= 0 && localY < SafeINT32(widget->SizeY()));
-                if(!inBounds) {
-                  continue; // Skip root widget if mouse release is outside clipped container
-                }
-              }
-              consumed = widget->OnMouseUpLeft(localX, localY);
-              if(consumed != nullptr) {
-                D2("Release consumed by '[{}]'", consumed->Text());
-                break;
-              }
-            }
-          }
-          if(consumed == nullptr) {
-            D2("Release not consumed");
-          }
-          break;
-        }
-        default:
-          D2("Unhandled button release")
-          break;
-      }
-      D2()
-      RequestRedraw();
+    D1("x {} y {} button {}", x, y, button);
+    ++mDispatchDepth; // Enter dispatch scope: protect caller/child loops from UAF.
+    if(mMouseReleaseCallback) {
+      mMouseReleaseCallback(this, mMouseReleaseCallbackData, x, y, button);
     }
+    else {
+      OnMouseReleaseDefault(x, y, button);
+    }
+    --mDispatchDepth; // Restore nesting depth before checking flush condition.
+    if(mDispatchDepth == 0) { // Safe to destroy widgets removed inside click callbacks.
+      FlushDeferredDeletes();
+    }
+  }
 
   void AWindow::OnMouseMove(int32_t x, int32_t y) {
     D3("mouse move global coords {} {}", x, y);
-// ---- 1. Modal Stack Capture / Routing ----
     if(!mModalStack.empty()) {
       if(mCapturedWidgetLeft) {
         if(mCapturedWidgetLeft->IsDescendantOf(mModalStack.back())) {
-// FIX: Use ToLocalCoords to transform global (x, y) through the parent hierarchy
           auto [localX, localY] = mCapturedWidgetLeft->ToLocalCoords(x, y);
           mCapturedWidgetLeft->OnMouseMove(localX, localY);
         }
@@ -483,9 +518,15 @@ namespace aui {
       if(hit) {
         auto [hitLocalX, hitLocalY] = hit->ToLocalCoords(x, y);
         hit->OnMouseMove(hitLocalX, hitLocalY);
-        if(!mHLWidget && hit->mHLEnabled) {
-          mHLWidget = hit;
-          mHLWidget->HL(true);
+        if(mHLWidget != hit) {
+          if(mHLWidget) {
+            mHLWidget->HL(false);
+            mHLWidget = nullptr;
+          }
+          if(hit->mHLEnabled) {
+            mHLWidget = hit;
+            hit->HL(true);
+          }
         }
       }
       else {
@@ -498,8 +539,6 @@ namespace aui {
     }
 // ---- 2. Normal Window Left-Button Capture ----
     if(mCapturedWidgetLeft) {
-// FIX: Replace "x - mCapturedWidgetLeft->AbsX()" with "ToLocalCoords(x, y)"
-// This maps global (x, y) through every parent container's rotation, scaling, and offset
       auto [localX, localY] = mCapturedWidgetLeft->ToLocalCoords(x, y);
       mCapturedWidgetLeft->OnMouseMove(localX, localY);
       return;// don't also send to hovered widget
@@ -509,9 +548,16 @@ namespace aui {
     if(hit) {
       auto [hitLocalX, hitLocalY] = hit->ToLocalCoords(x, y);
       hit->OnMouseMove(hitLocalX, hitLocalY);
-      if(!mHLWidget && hit->mHLEnabled) {
-        mHLWidget = hit;
-        mHLWidget->HL(true);
+
+      if(mHLWidget != hit) {
+        if(mHLWidget) {
+          mHLWidget->HL(false);
+          mHLWidget = nullptr;
+        }
+        if(hit->mHLEnabled) {
+          mHLWidget = hit;
+          hit->HL(true);
+        }
       }
     }
     else {
@@ -598,8 +644,13 @@ namespace aui {
   }
 
   void AWindow::MouseClick(int32_t x, int32_t y) {
+    ++mDispatchDepth; // Keep widgets alive across combined press+release simulation.
     OnMousePress(x, y, BTN_LEFT);
     OnMouseRelease(x, y, BTN_LEFT);
+    --mDispatchDepth; // Decrement after both halves complete.
+    if(mDispatchDepth == 0) { // Flush deferred deletions once per synthetic click.
+      FlushDeferredDeletes();
+    }
   }
 
   void AWindow::LayoutUpdate() {
@@ -695,19 +746,30 @@ namespace aui {
   }
 
   void AWindow::RemoveWidget(AWidget* v) {
+    if(!v)
+      return;
     std::unique_ptr<AWidget> deadWidget;
     const auto erasedCount = std::erase_if(mWidg, [v, &deadWidget](auto& up) noexcept {
-      if (up.get() == v) {
+      if(up.get() == v) {
         deadWidget = std::move(up);
         return true;
       }
       return false;
     });
-    if (erasedCount > 0) {
-      D2("widget deleted");
-    } else {
-      D2("widget not deleted");
+    if(erasedCount == 0) {
+      D1("widget not deleted");
+      return;
     }
+    DetachWidgetReferences(v);
+    if(mDispatchDepth > 0) {
+      // Defer destruction until active event dispatch unwinds.
+      mDeferredDeletes.push_back(std::move(deadWidget));
+    }
+    else {
+      deadWidget.reset();
+    }
+    D1("widget deleted");
+    RequestRedraw();
   }
 
   void AWindow::CapturedWidgetLeft(AWidget* v) {
@@ -726,6 +788,40 @@ namespace aui {
       BackendHide();
       mHidden = true;
     }
+  }
+
+  void AWindow::DetachWidgetReferences(AWidget* root) {
+    if(!root)
+      return;
+    // Remove root and any descendants from the modal stack to avoid dangling pointers.
+    std::erase_if(mModalStack, [root](AWidget* m) noexcept {
+      return m == root || (m && m->IsDescendantOf(root));
+    });
+    if(mCapturedWidgetLeft && (mCapturedWidgetLeft == root || mCapturedWidgetLeft->IsDescendantOf(root))) {
+      mCapturedWidgetLeft = nullptr;
+    }
+    if(mFocusedWidget && (mFocusedWidget == root || mFocusedWidget->IsDescendantOf(root))) {
+      mFocusedWidget = nullptr;
+    }
+    if(mHLWidget && (mHLWidget == root || mHLWidget->IsDescendantOf(root))) {
+      mHLWidget = nullptr;
+    }
+  }
+
+  void AWindow::FlushDeferredDeletes() {
+    // Swap out first so destructors running callbacks cannot re-enter the same vector.
+    std::vector<std::unique_ptr<AWidget>> pending;
+    pending.swap(mDeferredDeletes);
+    pending.clear();
+  }
+
+  void AWindow::Clear() {
+    mModalStack.clear();
+    mCapturedWidgetLeft = nullptr;
+    mFocusedWidget = nullptr;
+    mHLWidget = nullptr;
+    mWidg.clear();
+    FlushDeferredDeletes();
   }
 
 }

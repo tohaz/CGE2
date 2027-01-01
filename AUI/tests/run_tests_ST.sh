@@ -22,7 +22,8 @@ print_elapsed_time() {
 #   "t11_menu" 
 
 tests=(
- "t1_aui" "t2_box" "t3_label" "t4_scrollbar" "t5_button" "t6_list" "t7_inputbox" "t8_table" "t9_combobox" "t10_progressbar" 
+ "t1_aui" "t2_box" "t3_label" "t4_scrollbar" "t5_button" "t6_list" "t7_inputbox" "t8_table" "t9_combobox" 
+ "t10_progressbar t11_modal_window" 
 )
 
 # Global accumulator for all output (will be written to a file on success)

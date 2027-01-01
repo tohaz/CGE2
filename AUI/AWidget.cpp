@@ -580,7 +580,7 @@ namespace aui {
       if(fw > 0 && fh > 0)
         FillRect(buffer, bufferW, fx, fy, fw, fh, color);
     };
-    D2("DrawBorder: style=%d, thick=%d, rect=(%d,%d %dx%d)", static_cast<int>(mBorderStyle), thick, left, top, rectW,
+    D2("DrawBorder: style=%d, thick=%d, rect=(%d,%d %dx%d)", static_cast<int32_t>(mBorderStyle), thick, left, top, rectW,
         rectH);
     if(mBorderStyle == AUIBorderStyle::Flat) {
 // Flat: just a single rectangle with mBorderColor
@@ -636,6 +636,7 @@ namespace aui {
         mWnd->RequestRedraw();
     }
   }
+
   void AWidget::BGColor2(uint32_t bg) {
     mBGColor2 = bg;
     if(mWnd) {
@@ -823,6 +824,15 @@ namespace aui {
   void AWidget::Text(std::string tx) {
     D4()
     mText = tx;
+    MarkContentDirty();
+    if(mWnd != nullptr) {
+      mWnd->RequestRedraw();
+    }
+  }
+
+  void AWidget::Title(std::string tx) {
+    D4()
+    mTitle = tx;
     MarkContentDirty();
     if(mWnd != nullptr) {
       mWnd->RequestRedraw();
@@ -1067,8 +1077,21 @@ namespace aui {
   }
 
   AWidget* AWidget::MouseClick(int32_t localX, int32_t localY) {
+    AWindow* wnd = Wnd();
+    if(wnd) {
+      ++wnd->mDispatchDepth; // Coordinate direct widget clicks with window dispatch depth.
+    }
+    ++mDispatchDepth; // Protect this subtree even if called without a window.
     OnMouseDownLeft(localX, localY);
-    return OnMouseUpLeft(localX, localY);
+    AWidget* res = OnMouseUpLeft(localX, localY);
+    --mDispatchDepth; // Unwind local dispatch guard.
+    if(wnd) {
+      --wnd->mDispatchDepth; // Unwind window dispatch guard.
+      if(wnd->mDispatchDepth == 0 && mDispatchDepth == 0) { // Flush only when both scopes exit.
+        wnd->FlushDeferredDeletes();
+      }
+    }
+    return res;
   }
 
   AWidget* AWidget::MouseDown(int32_t localX, int32_t localY) {
@@ -1255,9 +1278,10 @@ namespace aui {
   }
 
   void AWidget::RemoveWidget(AWidget* v) {
+    if(!v)
+      return;
+
     AWindow* wndp = Wnd();
-    if(!wndp)
-      E("attempt to remove widget with no window");
     std::unique_ptr<AWidget> deadWidget;
     const auto erasedCount = std::erase_if(mWidg, [v, &deadWidget](auto& up) noexcept {
       if(up.get() == v) {
@@ -1266,13 +1290,24 @@ namespace aui {
       }
       return false;
     });
-    if(erasedCount > 0) {
-      D2("widget deleted");
+    if(erasedCount == 0) {
+      D2("widget not deleted");
+      return;
+    }
+    if(wndp) {
+      wndp->DetachWidgetReferences(v);
+      if(wndp->mDispatchDepth > 0 || mDispatchDepth > 0) {
+        wndp->mDeferredDeletes.push_back(std::move(deadWidget));
+      }
+      else {
+        deadWidget.reset();
+      }
       wndp->RequestRedraw();
     }
     else {
-      D2("widget not deleted");
+      deadWidget.reset();
     }
+    D2("widget deleted");
   }
 
   void AWidget::MarkDirty() {
@@ -1335,6 +1370,47 @@ namespace aui {
       mWnd->RequestRedraw();
     }
   }
+
+  void AWidget::CenterHOnParent() {
+    AWidget* parentWidget = Parent();
+    if (parentWidget != nullptr) {
+      int32_t parentWidth = SafeINT32(parentWidget->SizeX());
+      int32_t myWidth     = SafeINT32(mSizeX);
+      Move(parentWidth / 2 - myWidth / 2, mY);
+    } else if (mWnd != nullptr) {
+      int32_t windowWidth = SafeINT32(mWnd->SizeX());
+      int32_t myWidth     = SafeINT32(mSizeX);
+      Move(windowWidth / 2 - myWidth / 2, mY);
+    } else {
+      D1("both parent and window are null for {}", Title());
+    }
+  }
+
+  void AWidget::CenterOnParent() {
+    int32_t parentW = 0;
+    int32_t parentH = 0;
+    if(AWidget* parentWidget = Parent()) {
+      parentW = SafeINT32(parentWidget->SizeX());
+      parentH = SafeINT32(parentWidget->SizeY());
+    }
+    else
+      if(AWindow* wnd = Wnd()) {
+        parentW = SafeINT32(wnd->SizeX());
+        parentH = SafeINT32(wnd->SizeY());
+      }
+      else {
+        D1("both parent and window are null for {}", Title());
+        return;
+      }
+    int32_t newX = (parentW - SafeINT32(mSizeX)) / 2;
+    int32_t newY = (parentH - SafeINT32(mSizeY)) / 2;
+    if(newX < 0)
+      newX = 0;
+    if(newY < 0)
+      newY = 0;
+    Move(newX, newY);
+  }
+
 
 }// namespace aui
 

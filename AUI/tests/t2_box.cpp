@@ -203,7 +203,7 @@ int32_t test_overlapping_children_z_order(AUI* au) {
   // Overlapping region -> child2 must overwrite child1
   TEST_ASSERT_EQ(r.Pixel(4, 4), 0xFF00FF00, 3);
 
-  D1("test_'overlapping_children_z_order'_passed");
+  D1("test 'overlapping_children_z_order' passed");
   return 0;
 }
 
@@ -295,7 +295,7 @@ int32_t test_multi_ancestor_clipping(AUI* au) {
   // (12, 12) is outside Grandparent bounds -> Clipped to 0 (or window background)
   TEST_ASSERT_EQ(r.Pixel(12, 12), 0x0, 3);
 
-  D1("test_'multi_ancestor_clipping'_passed");
+  D1("test 'multi_ancestor_clipping' passed");
   return 0;
 }
 
@@ -322,7 +322,7 @@ int32_t test_non_standard_angles(AUI* au) {
   // Center of box should stay green regardless of rotation
   TEST_ASSERT_EQ(r.Pixel(15, 15), 0xFF00FF00, 3);
 
-  D1("test_'non_standard_angles'_passed");
+  D1("test 'non_standard_angles' passed");
   return 0;
 }
 

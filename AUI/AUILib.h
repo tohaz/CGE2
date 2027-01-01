@@ -32,6 +32,7 @@
 #include <fcntl.h>
 #include <functional>
 #include <future>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -41,6 +42,7 @@
 #include <regex>
 #include <source_location>
 #include <shared_mutex>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 #include <wayland-client.h>
@@ -58,6 +60,7 @@
 #include "AComboBox.h"
 #include "AMenu.h"
 #include "AProgressBar.h"
+#include "AModalWindow.h"
 #include "XcbWindowContext.h"
 #include "WaylandWindowContext.h"
 struct wl_display;
@@ -111,7 +114,6 @@ namespace aui {
   uint32_t GetRandomARGBColor();
   uint32_t GetDistinctRandomARGBColor(uint32_t oldColor, uint8_t standOut);
   uint32_t HLColor(uint32_t ci);
-  uint32_t DarkenColor(uint32_t ci);
   AUIKeyCode translate_keysym_to_keycode(xcb_keysym_t sym);
   AUIModifier translate_modifiers(uint16_t state);
   AUIKeyCode translate_keysym(xcb_keysym_t sym);

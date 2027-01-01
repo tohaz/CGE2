@@ -77,7 +77,7 @@ namespace aui {
     BGColor(0x00000000);
     Orient(AUIOrientation::vertical);
     MouseLeftReleaseRequired(true);
-    Text("some scrollbar");
+    Title("some scrollbar");
   }
 
   AScrollBar::AScrollBar(AUIOrientation v) :

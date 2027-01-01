@@ -60,12 +60,29 @@ struct ProhibitedType {
     "==================================================");
     using type = void;
 };
+
+
+#if defined(__clang__)
+  #pragma clang diagnostic push
+  #pragma clang diagnostic ignored "-Wkeyword-macro"
+#elif defined(__GNUC__)
+  #pragma GCC diagnostic push
+  #pragma GCC diagnostic ignored "-Wkeyword-macro"
+#endif
 #define int      typename ProhibitedType<1>::type
 #define short    typename ProhibitedType<1>::type
 #define long     typename ProhibitedType<1>::type
 #define unsigned typename ProhibitedType<1>::type
 #define signed   typename ProhibitedType<1>::type
 //#define char     typename ProhibitedType<1>::type
+
+#if defined(__clang__)
+  #pragma clang diagnostic pop
+#elif defined(__GNUC__)
+  #pragma GCC diagnostic pop
+#endif
+
+
 #endif // BUILDING_MY_STATIC_LIB
 
 #pragma pack(push, 1)
@@ -104,7 +121,6 @@ union ARGBColor {
 #define AUI_NUM_BUFFERS 3
 #define AUI_HL_SHIFT 30
 #define AUI_DARKEN_SHIFT 60
-
 //// AWindow
 #define AUI_DEFAULT_WINDOW_SZX 100
 #define AUI_DEFAULT_WINDOW_SZY 100
@@ -124,8 +140,6 @@ union ARGBColor {
 #define AUI_DEFAULT_INPUT_SZY 20
 #define AUI_DEFAULT_INPUT_BG 0xFFAACCAA
 #define AUI_DEFAULT_INPUT_FG 0xFF000000
-//#define AUI_DEFAULT_INPUT_CURSORW 2
-//#define AUI_DEFAULT_INPUT_CURSORH 10
 #define AUI_DEFAULT_INPUT_BORDERW 2
 //// ALabel
 #define AUI_DEFAULT_LABEL_BG 0xFFAAAAFF
@@ -136,12 +150,6 @@ union ARGBColor {
 #define AUI_DEFAULT_LABEL_BORDERW 0
 #define AUI_DEFAULT_LABEL_TEXT "label me"
 //// AList
-//#define AUI_LIST_X 20
-//#define AUI_LIST_Y 20
-//#define AUI_LIST_SZX 300
-//#define AUI_LIST_SZY 200
-//#define AUI_LIST_FG_COLOR 0xFF333333
-//#define AUI_LIST_BG 0xFFCCCCCC
 // ABox
 #define AUI_BOX_X 5
 #define AUI_BOX_Y 5
@@ -149,18 +157,38 @@ union ARGBColor {
 #define AUI_BOX_SZY 100
 #define AUI_BOX_BG 0xFF00FF00
 //// ATable
-//#define AUI_TABLE_X 20
-//#define AUI_TABLE_Y 20
-//#define AUI_TABLE_SZX 300
-//#define AUI_TABLE_SZY 200
 #define AUI_TABLE_CELL_W 50
-//#define AUI_TABLE_CELL_H 18
-//#define AUI_TABLE_BG 0xFF999999
-//#define AUI_TABLE_INTERSEC_BG 0xFF888888
-//#define AUI_TABLE_SCROLL_THICK 5
-//
-//// how much color will attempt to darken/lighten on highlight operation
-//// value must be less than 0x80
+
+
+//1. Selection & Value Inputs (High Priority)
+//CheckBox: Binary choice (checked / unchecked / indeterminate).
+//RadioButton / RadioGroup: Single selection from a small mutually exclusive set.
+//Switch / Toggle: Modern replacement for binary checkboxes (often used for settings).
+//Slider: Numeric continuous or stepped range input (volume, opacity, zoom).
+//SpinBox / NumberInput: Text input constrained to numbers with step up/down buttons.
+//2. Navigation & Hierarchical Data
+//TabControl / TabView: Switching between multiple panels within a single window.
+//TreeView / Tree: Displaying hierarchical data (file trees, scene graphs, organization charts).
+//Accordion / Collapsible: Vertical stack of expandable/collapsible headers.
+//ToolBar: Horizontal/vertical strip holding quick-action buttons and dropdowns.
+//Breadcrumb: Hierarchical navigation path (e.g., File Explorer path).
+//3. Feedback, Popups & Overlays
+//Tooltip: Brief floating explanation on hover.
+//ContextMenu: Right-click popup menu attached to specific coordinates or widgets.
+//Toast / Notification: Temporary auto-dismissing feedback banner (e.g., "Saved successfully").
+//Popover / Dropdown: Floating container tied to an anchor (broader than a basic combo list).
+//Spinner / ActivityIndicator: Indeterminate loading state indicator.
+//Badge: Small notification counter or tag attached to another widget (e.g., unread messages).
+//4. Layout & Content Containers
+//Splitter / SplitPane: Resizable divider separating two panels (horizontal or vertical).
+//ScrollArea / ScrollPane: Higher-level scrollable wrapper (combines Box + ScrollBar).
+//Card: Elevated/bordered panel grouping related content together.
+//Grid: Multi-column/row responsive layout primitive.
+//5. Advanced & Complex Inputs
+//DatePicker / TimePicker: Visual calendar/clock popups for temporal input.
+//ColorPicker: Palette and slider tool for choosing RGB/HSL values.
+//Image / PictureView: Native asset, vector, or bitmap display widget.
+//RichText / CodeEditor: Multi-line styled text display or syntax-highlighted editor.
 
 enum class AUIWidgetType {
   unset = 1,
@@ -175,7 +203,7 @@ enum class AUIWidgetType {
   defaultModalWindow = 1008,
   defaultComboBox = 1009,
   defaultProgressBar = 1010,
-  defaultScrollBar = 1011
+  defaultScrollBar = 1011,
 };
 
 enum class AUIWindowType {

@@ -11,7 +11,7 @@ namespace aui {
     Border(1);
     BGColor(AUI_BOX_BG);
     Type(AUIWidgetType::defaultBox);
-    Text("some box");
+    Title("some box");
   }
 
   void ABox::OnDraw(UNUSED uint32_t *buffer, UNUSED uint32_t bufferW, UNUSED uint32_t bufferH, UNUSED int32_t offsetX,

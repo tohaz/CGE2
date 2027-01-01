@@ -263,13 +263,4 @@ namespace aui {
     }
     return c.value;
   }
-
-  uint32_t DarkenColor(uint32_t ci) {
-    ARGBColor c;
-    c.value = ci;
-    c.argb.r = (c.argb.r > AUI_DARKEN_SHIFT) ? c.argb.r - AUI_DARKEN_SHIFT: 0;
-    c.argb.g = (c.argb.g > AUI_DARKEN_SHIFT) ? c.argb.g - AUI_DARKEN_SHIFT: 0;
-    c.argb.b = (c.argb.b > AUI_DARKEN_SHIFT) ? c.argb.b - AUI_DARKEN_SHIFT: 0;
-    return c.value;
-  }
 }

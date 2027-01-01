@@ -15,6 +15,7 @@ namespace aui {
     ClipChildrenHitbox(false);
     DefaultFillBG(false);
     DefaultDrawBorder(false);
+    Title("some menu");
   }
 
   AMenu::AMenu(std::vector<AMenuItem>&& items, AUIOrientation orient) :

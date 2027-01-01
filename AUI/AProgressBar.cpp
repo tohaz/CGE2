@@ -40,7 +40,7 @@ namespace aui {
     mBGColor4 = 0;
     Orient(AUIOrientation::horizontal);
     Direction(AUIDirection::right);
-    Text("some progressbar");
+    Title("some progressbar");
   }
 
   void AProgressBar::UpdateTextCache() {

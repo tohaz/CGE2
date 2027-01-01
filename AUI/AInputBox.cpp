@@ -66,6 +66,7 @@ namespace aui {
     mBorderThick = AUI_DEFAULT_INPUT_BORDERW;
     Focusable(true);
     Editable(true);
+    Title("some inputbox");
     mBlinkThread = std::make_unique<std::thread>(&AInputBox::BlinkThreadFunc, this);
   }
 
@@ -252,7 +253,7 @@ namespace aui {
     D3("text is {}", mText)
   }
 
-  void AInputBox::Text(const std::string& text) {
+  void AInputBox::Text(const std::string text) {
 // First truncate to max length
     std::string newText = text;
     if(utf8_length(newText) > mMaxLength) {

@@ -50,6 +50,9 @@ namespace aui {
       AMenu* mActiveMenu = nullptr;
       AMenu* mPermanentMenu = nullptr;
       bool mHidden = false;
+      uint32_t mDispatchDepth = 0;
+      std::vector<std::unique_ptr<AWidget>> mDeferredDeletes;
+      void DetachWidgetReferences(AWidget* root);
     protected:
       AWindow();
       void Type(AUIWindowType);
@@ -94,9 +97,11 @@ namespace aui {
       void EnableResize();
       void DisableResize();
       void OnMousePress(int32_t x, int32_t y, uint32_t button);
+      void OnMousePressDefault(int32_t x, int32_t y, uint32_t button);
       void MouseDown(int32_t x, int32_t y);
       void MouseUp(int32_t x, int32_t y);
       void OnMouseRelease(int32_t x, int32_t y, uint32_t button);
+      void OnMouseReleaseDefault(int32_t x, int32_t y, uint32_t button);
       void OnMousePressModal(int32_t x, int32_t y, uint32_t button);
       void OnMouseReleaseModal(int32_t x, int32_t y, uint32_t button);
       void OnMouseMove(int32_t x, int32_t y);
@@ -122,7 +127,7 @@ namespace aui {
       void BringToFront(AWidget *child);
       bool ClipChildrenHitbox() {return mClipChildrenHitbox;}
       void ClipChildrenHitbox(bool v) {mClipChildrenHitbox = v;}
-      void Clear() {mWidg.clear();}
+      void Clear();
       void PushModal(AWidget* widget);
       void PopModal();
       bool HasModal() const { return !mModalStack.empty(); }
@@ -135,14 +140,13 @@ namespace aui {
       void PermanentMenu(AMenu* v) {mPermanentMenu = v;}
       void RemoveWidget(AWidget* v);
       void CapturedWidgetLeft(AWidget* v);
+      AWidget* CapturedWidgetLeft() {return mCapturedWidgetLeft;}
       void Show();
       void Hide();
       bool Hiddem() {return mHidden;}
       bool Visible() {return !mHidden;}
-
-
+      void FlushDeferredDeletes();
   };
-
 }
 
 #endif  //AWINDOW_H_

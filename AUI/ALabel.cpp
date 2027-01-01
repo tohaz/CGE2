@@ -15,6 +15,7 @@ namespace aui {
     Angle(0.0);
     Border(0);
     Text(AUI_DEFAULT_LABEL_TEXT);
+    Title("some label");
   }
 
   ALabel::ALabel(const std::string& text) :
@@ -32,7 +33,7 @@ namespace aui {
 
   void ALabel::OnDraw(uint32_t* buffer, uint32_t bufferW, uint32_t bufferH, int32_t, int32_t, int32_t clipL,
       int32_t clipT, int32_t clipR, int32_t clipB) const {
-    D2("bufferW %u bufferH %u offsetX %d offsetY %d clip=(%d,%d)-(%d,%d)", bufferW, bufferH, offsetX, offsetY, clipL,
+    D2("bufferW %u bufferH %u clip=(%d,%d)-(%d,%d)", bufferW, bufferH, clipL,
         clipT, clipR, clipB);
     AUI* au = Wnd()->EnginePtr();
     if(!au)

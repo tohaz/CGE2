@@ -39,7 +39,7 @@ namespace aui {
     mDragScrollbar = nullptr;
     mBatchDepth = 0;
     mResizeMinSize = 10;
-    Text("some table");
+    Title("some table");
     AutoHideScrollbarsToggle(true);
   }
 

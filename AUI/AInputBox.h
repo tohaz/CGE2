@@ -67,8 +67,8 @@ namespace aui {
       bool IsInsertMode() const;
       void SetOnChangeCallback(OnChangeCallback cb);
       void SetOnSubmitCallback(OnSubmitCallback cb);
-      void Text(const std::string &text);// resets cursor and validates max length/filter
-      std::string Text() {return AWidget::Text();}// resets cursor and validates max length/filter
+      void Text(std::string text) override;
+      std::string Text() const override { return AWidget::Text(); }
       int32_t CursorX() const;
       bool InputAllowed(const std::string& newValue) const;
       bool LengthAllowed(const std::string& newValue) const;// max length check
